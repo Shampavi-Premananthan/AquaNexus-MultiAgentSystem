@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+media/frames/
+.solara/
+report/message_log_*.csv
+experiments/results/run.log

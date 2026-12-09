@@ -1,0 +1,6 @@
+mesa[viz]
+networkx
+numpy
+pandas
+matplotlib
+pytest
