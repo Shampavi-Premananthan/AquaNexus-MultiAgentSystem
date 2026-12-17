@@ -1,79 +1,233 @@
-# AquaNexus: Self-Organizing Multi-Agent System for Resilient Water Distribution During Network Disruptions
+# AquaNexus
 
-CM3630 Multi-Agent Systems, University of Moratuwa. Mesa 3.3 + NetworkX + SolaraViz.
+**A multi-agent simulation of water distribution under resource shortages, leaks, and temporary network disruptions.**
 
-**Research question:** How can autonomous distribution zones reorganize local water-sharing agreements during network disruptions, and how does this compare with centralized and local-only control under the same conditions?
+AquaNexus models a water network as connected distribution zones whose autonomous agents monitor local conditions, detect leaks, coordinate repairs, and allocate water. It compares decentralized coordination with a centralized baseline and a local-only strategy using repeatable simulation runs.
 
-**Why MAS?** Local demand, reserves and observations differ between zones. When a boundary link becomes unavailable, agents independently revise their eligible partners and negotiate feasible transfers rather than receiving a complete replacement allocation from a central planner. This is a hypothesis to evaluate, not a claim that MAS always outperforms conventional control.
+> **Scope:** This is an educational research simulation, not an operational hydraulic model or a tool for controlling real water infrastructure. Its simplified hydraulics and documented assumptions are intended to support comparisons of agent coordination strategies.
 
-**Revision:** A configurable boundary-link closure and recovery is implemented. The physical network remains fixed; only eligible transfer relationships change. See `report/resilience.md` for demonstration, evaluation and limitations. The media below are from the original version.
+## Contents
 
-![Dashboard](media/dashboard.png)
+- [Research question](#research-question)
+- [Capabilities](#capabilities)
+- [System design](#system-design)
+- [Boundary-link disruption model](#boundary-link-disruption-model)
+- [Dashboard](#dashboard)
+- [Getting started](#getting-started)
+- [Running experiments](#running-experiments)
+- [Historical results](#historical-results)
+- [Limitations](#limitations)
+- [Repository structure](#repository-structure)
+- [Further documentation](#further-documentation)
 
-![Demo](media/demo.gif)
+## Research question
 
-(`media/demo.mp4` is the same recording.)
+How do autonomous water-distribution zones coordinate water sharing and incident response when they have local information, changing demand, unreliable communications, and a temporarily unavailable transfer link? How does decentralized coordination compare with centralized control and independent zone-level decisions?
 
-## The system
+The project compares three strategies under the same seeded scenarios:
 
-A generated network of 60–120 junctions in 4–8 zones (one reservoir, one tank per 2–3 zones, inter-zone mains with
-boundary valves). One tick = 15 minutes. Simplified hydraulics: zone mass balance, service shared by hop distance,
-pressure from head loss, elevation and leak drop, pressure-dependent leakage.
+| Strategy | Coordination approach |
+|---|---|
+| `centralised` | A Coordination Agent collects reports, allocates water, detects leaks using pooled data, and assigns repair crews. It is the baseline and a potential single point of failure. |
+| `decentralised` | Zone agents exchange messages with neighbors, reach consensus on shared observations, negotiate water transfers, and allocate repairs using Contract Net. There is no central coordinator. |
+| `local-only` | Zones act independently without inter-zone communication. This provides a lower-bound comparison for the value of coordination. |
 
-| Agent | Architecture | Role |
-|---|---|---|
-| Sensor | reactive | noisy pressure/flow readings to its zone's detector; silent when failed |
-| Leak Detection (per zone) | deliberative, beliefs | learns expected pressure, Bayesian P(leak) per pipe, consensus on shared mains, starts repairs |
-| Demand (per zone) | adaptive | learns the daily profile, forecasts 2 h ahead |
-| Distribution (per zone) | BDI-lite | valve settings, tank reserve, water negotiation |
-| Maintenance (shared crews) | task-driven | bids by completion time, travels, repairs |
-| Coordination (one) | central | **baseline only**: pooled detection, proportional-fair allocation, nearest-crew repairs |
+No strategy is assumed to perform best in every scenario; outcomes depend on factors such as drought severity, sensor availability, and message loss.
 
-Strategies: `centralised`, `decentralised` (consensus + negotiation + Contract Net), `local-only` (no communication).
-All cross-zone information travels as FIPA-style messages through a `MessageBus` with delay, loss and a log
-(`report/protocols.md` has sequence diagrams built from a real log). See `DECISIONS.md` for every modelling choice
-and `report/concepts-map.md` for lecture concepts → code.
+## Capabilities
 
-## Run
+- **Generated network:** a connected NetworkX graph with 60–120 junctions, 4–8 zones, a reservoir, storage tanks, and inter-zone mains.
+- **Zone-level agents:** sensing, adaptive demand forecasting, leak detection, distribution control, and repair crews.
+- **Explicit communication:** a message bus with per-agent inboxes, FIPA-style performatives, configurable delivery delay and loss, counters, and an exportable message log.
+- **Distributed protocols:** average consensus for shared estimates, negotiated water allocation, and Contract Net repair assignment.
+- **Disruption scenarios:** configurable temporary closure and recovery of a boundary transfer link.
+- **Interactive dashboard:** a SolaraViz interface to inspect the network, zone service levels, performance metrics, leak timelines, and agent messages.
+- **Repeatable experiments:** seeded runs and paired strategy comparisons, with CSV data and analysis figures.
+
+The physical model advances in 15-minute ticks. It simulates demand profiles, pressure-dependent leakage, sensor noise and failures, reservoir drought, tank storage, and crew travel and repair. Hydraulics are deliberately simplified; see [Limitations](#limitations).
+
+## System design
+
+### Agent responsibilities
+
+| Agent | Responsibility |
+|---|---|
+| Sensor | Reads local pressure and flow, adds measurement noise, and reports to its zone's detector (or the central coordinator in the centralized strategy). |
+| Leak Detection | Learns expected pressure patterns, maintains leak beliefs, and initiates suspicion and repair workflows. In decentralized mode it shares relevant boundary evidence with neighboring zones. |
+| Demand | Learns daily demand patterns and forecasts demand for its zone. |
+| Distribution | Controls local pressure and storage decisions; decentralized agents also request and offer water to eligible neighbors. |
+| Maintenance | Travels to assigned pipes, inspects for leaks, performs repairs, and reports completion or a false alarm. |
+| Coordination | Exists only in the centralized strategy. It pools reports, allocates water, and assigns repairs. |
+
+### Communication and protocols
+
+Agents communicate through the `MessageBus`; cross-zone information is exchanged through messages rather than direct access to other zones' private state.
+
+| Protocol | Purpose |
+|---|---|
+| Average consensus | Share leak evidence and pressure estimates between neighboring zones. |
+| Water negotiation | Exchange requests, offers, and accept/reject responses when zones forecast a shortage. |
+| Contract Net | Request crew bids for confirmed repairs and award the task to the lowest estimated completion time. |
+
+Messages may be delayed or dropped according to the scenario parameters. Agents act on the information they receive, so communication conditions can affect coordination outcomes.
+
+### Reproducibility
+
+The model accepts a seed and derives its random processes from it, including network generation, demand, leaks, and sensor failures. Experiments reuse the same seeds across settings to support paired comparisons. Model defaults and implementation decisions are documented in [DECISIONS.md](./DECISIONS.md).
+
+## Boundary-link disruption model
+
+The resilience revision models a **temporary boundary-valve closure**. During the configured outage, the affected link is unavailable for inter-zone water transfers; distribution agents refresh their eligible neighbors and can renegotiate with the remaining neighbors. The link becomes available again when the outage ends.
+
+This is a transfer-capacity disruption—not a pipe rupture, hydraulic isolation event, or multi-hop rerouting model. Leak-detection communication is separate from physical transfer-link availability. The dashboard defaults to an outage beginning at tick 240 and lasting 48 ticks; direct `WaterNetworkModel` construction defaults to no outage unless `disruption_tick` is set.
+
+The outage scenario has a separate experiment script. The historical experiment results and included media predate this revision and should not be treated as evidence of its performance. See [report/resilience.md](./report/resilience.md) for the demonstration guide and remaining work.
+
+## Dashboard
+
+Run the application with `solara run app.py`. The dashboard includes:
+
+- **Network overview:** network visualization and per-zone service levels.
+- **Performance:** water loss, supply fairness, pressure distribution, and messaging charts.
+- **Incidents:** boundary-link events and a leak investigation timeline.
+- **Controls:** strategy, network size, demand and leak scenarios, drought, sensors, communication conditions, repair crews, seed, and simulation controls.
+
+The dashboard defaults to a six-zone, 90-junction decentralized scenario. It has a two-day learning period for demand and pressure baselines; use the **+6 h** or **+1 day** controls to advance quickly. The interactive dashboard can run up to 2,016 ticks, while the standard experiments run for 672 ticks (seven simulated days).
+
+![AquaNexus dashboard](media/dashboard.png)
+
+![AquaNexus simulation recording](media/demo.gif)
+
+The screenshots and recording are included as visual references from the earlier model version. They do not demonstrate or validate the boundary-link outage revision.
+
+## Getting started
+
+### Requirements
+
+- Python 3.11 or newer
+- Dependencies listed in [requirements.txt](./requirements.txt)
+
+### Install and run
+
+From the repository root, create and activate a virtual environment, install dependencies, and start the dashboard.
+
+**Windows PowerShell**
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m pytest -q
+solara run app.py
+```
+
+**macOS / Linux**
 
 ```bash
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1          # macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-pytest -q                             # original and new regression tests
-solara run app.py                     # dashboard (use "+1 day" to skip the 2-day learning period)
-python -m watermas.record --ticks 300 # frames, media/demo.mp4, media/demo.gif (needs ffmpeg)
-python experiments/run_experiments.py && python experiments/analyse.py
-python experiments/make_protocol_diagrams.py
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pytest -q
+solara run app.py
 ```
 
-## Historical results (before resilience revision; 15 seeds × 7 days per setting, mean ± 95% CI; full tables in `experiments/results/summary.md`)
+The application prints a local URL when the dashboard is ready. Open that URL in a browser.
 
-Figures: `experiments/results/X-*.png`. Base case: drought 0.2, 2 leaks/day, 40% sensor coverage, 2 crews.
+### Record a simulation
 
-| Experiment | Finding |
+```bash
+python -m watermas.record --ticks 300
+```
+
+This renders frames under `media/` and attempts to create an MP4 and GIF when `ffmpeg` is available.
+
+## Running experiments
+
+The standard experiment runner uses Mesa's batch-run API. Its default configuration runs 15 seeds per setting and writes CSV files to `experiments/results/`. These runs can take time; start with one experiment if you want a smaller run.
+
+```bash
+python experiments/run_experiments.py --only X-STRATEGY --seeds 15 --procs 4
+python experiments/analyse.py
+```
+
+Omit `--only` to run the full experiment suite. Available experiment groups:
+
+| Experiment | Comparison |
 |---|---|
-| **X-STRATEGY** | Leak handling is equivalent for centralised and decentralised (water lost 1.08 ± 0.29 vs 0.98 ± 0.25 %; time to repair 14.6 vs 13.7 h; differences within the CIs). Collaboration matters for water sharing: at drought 0 local-only leaves 2.16 % of demand unmet against 0.2–0.3 %, and at drought 0.2 it leaves 7.2 % against 2.9 / 3.1 %. **Under severe drought (0.4) the decentralised negotiation is worse than the central allocator: 20.4 vs 16.7 % unmet**, and close to local-only (21.0 %). Its price is communication: about 1.6× the messages per tick (101 vs 62 at drought 0.2). |
-| **X-SENSORS** | Coverage is the strongest lever on detection: mean time to detect falls from about 30 h (20 % coverage) to 3 h (80 %) for every strategy. Water lost falls from 2.3–2.8 % to about 0.5 %. Decentralised and centralised are within CIs of each other. |
-| **X-FAILURE** | Failing sensors raise detection time and false alarms for all strategies. False confirmations at 30 % failure: 12.5 ± 2.1 decentralised, 7.8 ± 1.5 centralised, 16.0 ± 2.0 local-only. Pooled data (centralised) helps most; consensus on shared mains helps less than pooling. |
-| **X-LOSS** | Both degrade. At 40 % loss time to repair rises from about 14 h to 43 h (centralised) and 42 h (decentralised). Unmet demand rises from 2.9 to 4.7 % (centralised) and from 3.1 to 7.1 % (decentralised): negotiation needs several rounds of messages and is hurt more. There are no message retries (see `DECISIONS.md`). |
-| **X-COORD** | The single point of failure is clear. If the coordinator fails at tick 300, time to detect rises from 12 h to 41 h, missed leaks from 1.5 to 6.7 per run, and water lost from 1.1 to 4.3 %. Decentralised, with no coordinator, is unaffected (water lost 1.0 %). |
-| **X-CREWS** | **No measurable effect** of crew count (1–6) with about 10 leaks per run: crews rarely compete. This would need a higher leak rate or the `many-small` scenario to show. |
-| **X-SCALE** | Messages per tick grow roughly linearly with network size, and decentralised stays at about 1.5–1.7× centralised (61 → 139 for 6 → 8 zones/120 junctions). Leak and shortage metrics improve with more junctions per zone (more sensors) and do not degrade with the number of zones. |
+| `X-STRATEGY` | Strategies across drought severity |
+| `X-SENSORS` | Sensor coverage |
+| `X-FAILURE` | Sensor failure rate |
+| `X-LOSS` | Message loss for centralized and decentralized strategies |
+| `X-COORD` | Central coordinator failure |
+| `X-CREWS` | Number of repair crews |
+| `X-SCALE` | Number of zones and junctions |
 
-**Summary.** Decentralised coordination matches the central coordinator for leak detection and repair, removes the
-single point of failure, and keeps working when the coordinator fails. It does not match the central allocator for
-sharing water under severe drought, is more sensitive to message loss and to false alarms from failing sensors, and
-costs about 60 % more messages.
+To run the paired boundary-link outage comparison:
 
-### Limitations
+```bash
+python experiments/run_resilience.py
+```
 
-- Leaks are 1–2 % of supplied water in these runs, so water-lost differences between strategies are small. The CIs are wide because only about 10 leaks occur per run.
-- False confirmations (about 4 per run) are not negligible. They cost crew time, not water.
-- Hydraulics are simplified by design (no pressure-flow solver). Results are about coordination, not about real networks.
-- No message retransmission, no crew failure and no learning of negotiation behaviour.
-- The dashboard screenshots were taken with headless Chrome; check the layout in your own browser.
+This separate script compares five seeds, all three strategies, and outage/no-outage settings, then writes its data under `experiments/resilience_results/`. It records the outage window; it is not the same experiment suite as the historical seven-day results.
 
-## Project layout
+## Historical results
 
-See `CLAUDE.md` §2. Code is in `watermas/`, tests in `tests/`, experiments in `experiments/`, report material in `report/`.
+The CSVs, figures, and summary in `experiments/results/` were generated **before** the boundary-link resilience revision. They compare the original strategies; they do not measure the effect of the new outage behavior. Results below are means with 95% confidence intervals over 15 seeds, from the existing summary.
+
+At drought severity 0.2:
+
+| Strategy | Unmet demand (%) | Water lost (%) | Messages per tick |
+|---|---:|---:|---:|
+| Centralized | 2.85 ± 0.31 | 1.08 ± 0.29 | 61.55 ± 2.49 |
+| Decentralized | 3.11 ± 0.32 | 0.98 ± 0.25 | 101.41 ± 2.74 |
+| Local-only | 7.15 ± 0.28 | 1.18 ± 0.34 | 50.00 ± 2.47 |
+
+These runs suggest that collaboration reduced unmet demand compared with local-only control in this setting, while decentralized coordination used more messages. Under severe drought (0.4), the decentralized strategy had higher unmet demand than the centralized baseline in the historical runs (20.43% versus 16.73%). These are model-specific results, not general claims about real water systems.
+
+The full tables and figures are in [experiments/results/](./experiments/results/); their provenance and revision status are described in [PROVENANCE.md](./experiments/results/PROVENANCE.md).
+
+## Limitations
+
+- Hydraulics use a simplified zone mass balance and pressure approximation; there is no EPANET/WNTR or full pressure-flow solver.
+- A boundary outage changes transfer eligibility, not the physical pipe topology or hydraulic state.
+- Transfers are direct between adjacent zones; multi-hop routing is not modeled.
+- Distribution planning currently uses a simulated local leak-flow estimate, a privileged percept that limits claims of full partial observability.
+- Hospital priority is modeled as a weighting, not a guaranteed minimum supply.
+- Message retries, crew failure, and advanced multi-round negotiation are not implemented.
+- Existing historical experiments do not evaluate the resilience revision; run the paired outage script before drawing conclusions about that feature.
+- This project is not validated for real infrastructure and must not be used to control operational water systems.
+
+## Repository structure
+
+```text
+.
+├── app.py                         # SolaraViz dashboard
+├── watermas/
+│   ├── model.py                   # Model setup, agent phases, strategies, data collection
+│   ├── network.py                 # Network generation and simplified hydraulics
+│   ├── messaging.py               # Message bus, inboxes, delay/loss, log
+│   ├── scenarios.py               # Demand, leak, and sensor-failure processes
+│   ├── metrics.py                 # Simulation metrics
+│   ├── viz.py                     # Dashboard visualizations
+│   ├── record.py                  # Simulation recording
+│   ├── agents/                    # Sensors, detection, demand, distribution, crews
+│   └── protocols/                 # Consensus, allocation, Contract Net
+├── experiments/
+│   ├── run_experiments.py         # Standard Mesa batch experiments
+│   ├── run_resilience.py          # Paired boundary-link outage comparison
+│   ├── analyse.py                 # Summary tables and figures
+│   └── results/                   # Historical CSVs, figures, and provenance
+├── tests/                         # Environment, agent, protocol, and metric tests
+├── report/                        # Protocols, concepts, and resilience documentation
+├── MODEL_SPEC.md                  # Full model specification
+└── DECISIONS.md                   # Implementation assumptions and rationale
+```
+
+## Further documentation
+
+- [MODEL_SPEC.md](./MODEL_SPEC.md) — model specification, agents, protocols, metrics, and planned experiments.
+- [DECISIONS.md](./DECISIONS.md) — implementation choices, assumptions, and parameter rationale.
+- [report/resilience.md](./report/resilience.md) — outage-revision scope, demonstration guide, and remaining limitations.
+- [report/protocols.md](./report/protocols.md) — protocol sequence diagrams generated from message logs.
+- [report/concepts-map.md](./report/concepts-map.md) — multi-agent-system concepts mapped to the implementation.
+- [report/tool-justification.md](./report/tool-justification.md) — framework selection rationale.
