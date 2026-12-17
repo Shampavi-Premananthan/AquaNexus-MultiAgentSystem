@@ -64,14 +64,16 @@ body, .v-application, .v-application--wrap, .v-main, .v-content { background: #0
 .v-btn.primary, .v-btn.bg-primary, .bg-primary { background-color: #0e7490 !important; color: white !important; }
 .wm-root { width: 100%; max-width: 1480px; margin: 0 auto; padding: 20px clamp(12px, 2vw, 30px) 36px; color: #e2e8f0; font-family: Inter, Segoe UI, system-ui, sans-serif; box-sizing: border-box; }
 .wm-root h1, .wm-root h2, .wm-root h3 { color: #f1f5f9; margin: 0; }
+.wm-root h2 { margin-bottom: 8px; }
 .wm-hero { display: flex; align-items: center; gap: 14px; padding: 4px 0 12px; }
 .wm-logo { width: 48px; height: 48px; flex: 0 0 48px; display: block; }
 .wm-eyebrow { color: #67e8f9; font-size: 11px; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
 .wm-hero h1 { font-size: clamp(24px, 3vw, 34px); line-height: 1.25; margin: 6px 0; }
 .wm-muted { font-size: 13px; color: #a8b8ca; line-height: 1.55; }
-.wm-panel { background: #131f2e; border: 1px solid #304154; border-radius: 14px; padding: 16px; min-width: 0; }
+.wm-panel { background: linear-gradient(145deg, #162536, #111c2a); border: 1px solid #304154; border-radius: 14px; padding: 16px; min-width: 0; box-shadow: 0 8px 24px rgba(0, 0, 0, .12); }
 .wm-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 12px; }
-.wm-card { background: #131f2e; border: 1px solid #304154; border-radius: 12px; padding: 14px; min-height: 104px; min-width: 0; }
+.wm-card { background: linear-gradient(145deg, #162536, #111c2a); border: 1px solid #304154; border-radius: 12px; padding: 14px; min-height: 104px; min-width: 0; transition: border-color .18s ease, transform .18s ease; }
+.wm-card:hover { border-color: #3b7184; transform: translateY(-2px); }
 .wm-card .lbl { font-size: 13px; font-weight: 600; color: #bdcada; }
 .wm-card .val { font-size: clamp(23px, 2.5vw, 30px); font-weight: 700; margin-top: 6px; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wm-card .sub { font-size: 12px; color: #a8b8ca; margin-top: 6px; line-height: 1.4; }
@@ -86,6 +88,25 @@ body, .v-application, .v-application--wrap, .v-main, .v-content { background: #0
 .wm-events { width:100%; border-collapse:collapse; font-size:13px; }
 .wm-events th,.wm-events td { text-align:left; padding:10px; border-bottom:1px solid #304154; }
 .wm-events th { color:#a8b8ca; }
+.wm-nav .v-btn { border-radius: 999px !important; text-transform: none !important; letter-spacing: 0 !important; font-weight: 600; }
+.wm-root :focus-visible { outline: 2px solid #67e8f9; outline-offset: 3px; }
+.v-application__wrap div:has(> b > a[href="https://solara.dev"]) { display: none !important; }
+@media (max-width: 700px) {
+  .wm-root { padding: 14px 12px 28px; }
+  .wm-hero { align-items: flex-start; gap: 11px; }
+  .wm-logo { width: 42px; height: 42px; flex-basis: 42px; }
+  .wm-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .wm-card { padding: 12px; min-height: 92px; }
+  .wm-card .lbl { font-size: 12px; }
+  .wm-card .val { font-size: 24px; }
+  .wm-charts { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .wm-panel { padding: 12px; }
+  .wm-status { align-items: flex-start; }
+  .wm-nav { gap: 4px !important; }
+}
+@media (max-width: 380px) {
+  .wm-kpis { grid-template-columns: minmax(0, 1fr); }
+}
 """
 
 KPI_ACCENTS = ["#ff4d5e", "#bb9af7", "#22d3ee", "#ffb020", "#7aa2f7"]
@@ -249,6 +270,7 @@ model_state = solara.reactive(WaterNetworkModel(**DEFAULTS, max_ticks=2016))
 
 @solara.component
 def Page() -> None:
+    solara.Title("AquaNexus | Resilient Water Network")
     solara.Style(CSS)
     SolaraViz(model_state, components=[], model_params=model_params, play_interval=400,
               name="AquaNexus")
